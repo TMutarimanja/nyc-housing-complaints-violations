@@ -1,0 +1,6 @@
+data/raw/
+data/*.db
+.ipynb_checkpoints/
+__pycache__/
+.DS_Store
+*.twbr
