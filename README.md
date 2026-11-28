@@ -1,83 +1,48 @@
-# NYC Housing: Do Tenant Complaints Predict Hazardous Conditions?
+# NYC Housing: Do Tenant Complaints Predict Dangerous Conditions?
 
-**SQL analysis of 5 million+ NYC housing complaint and violation records (2022–2024) to help the city decide where housing inspectors should go first.**
+I used NYC Open Data to check whether buildings with many tenant complaints are more likely to have serious housing violations later.
 
-`SQL (SQLite: CTEs, window functions)` · `Python (pandas, matplotlib)` · `Tableau` · `NYC Open Data API`
+**Tools:** SQL (SQLite), Python (pandas, matplotlib), Tableau
 
 ![Complaints predict violations](images/complaints-predict-violations.png)
 
-## Business question
+## Why
 
-NYC's Department of Housing Preservation and Development (HPD) receives about 450,000 tenant complaints a year and has a limited number of inspectors. **Can a building's complaint history tell HPD where "immediately hazardous" (Class C) conditions such as no heat, lead paint, or rodents are likely to be found next?**
+NYC's housing department gets about 450,000 tenant complaints a year but has a limited number of inspectors. If complaints can predict where dangerous problems (like no heat, lead paint or rodents) will show up, inspectors can go there first.
 
-## Key findings
+## What I did
 
-| | Finding |
-|---|---|
-| **Complaints are a strong early warning** | Buildings with 3+ complaints per unit in 2022–23 had a **75%** chance of a Class C violation in 2024, vs **4%** for buildings with no complaints: **21× the risk**. Risk rises steadily with every complaint tier. |
-| **A few buildings drive most of the problem** | The top **1%** of buildings account for **35%** of all complaints and **35%** of Class C violations; the top 10% account for **83%** and **88%**. |
-| **The Bronx stands out** | **176** Class C violations per 1,000 units per year, **4.1×** Manhattan's rate (43). 11 of the 15 worst neighborhoods are in the Bronx (Fordham Heights, Belmont and Tremont lead). |
-| **Heat is a third of the workload** | Heat/hot water accounts for **33%** of problems, almost all of them between October and March. Heat complaints close in a median of **3 days**; other complaints take **14 days**, and 10% of them take **85+ days**. |
+1. Downloaded about 5 million complaint and violation records (2022–2024) from the NYC Open Data API.
+2. Loaded them into a SQLite database and joined complaints, violations and building information.
+3. Wrote SQL queries to compare each building's complaints in 2022–2023 with its serious violations in 2024.
+4. Made charts in Python and a dashboard in Tableau.
 
-**Recommendation:** rank buildings by complaints per unit and send proactive inspections to the top tier, about 2,800 buildings, before winter. That targets the 1% of buildings that generate a third of hazardous conditions, rather than inspecting only after each new complaint.
+## What I found
+
+- Buildings with the most complaints had a **75%** chance of a serious violation the next year. Buildings with no complaints had only **4%**.
+- A small number of buildings cause most of the problems: the top 1% of buildings had about a third of all complaints.
+- **The Bronx** had the highest rate of serious violations, about 4 times Manhattan's.
+- **Heat and hot water** made up a third of all problems, almost all between October and March.
+
+**Suggestion:** inspect the highest-complaint buildings before winter starts, instead of waiting for new complaints.
 
 ![Borough rates](images/borough-rates.png)
-![Heat season](images/heat-season.png)
-
-## Approach
-
-1. **Extract** (`scripts/01_extract.py`): paginated, parallel pulls from the NYC Open Data (Socrata) API: 2.30M complaint-problem records, 2.74M violations, 380k buildings.
-2. **Model** (`sql/01_model.sql`): the complaint feed has one row per *problem*, so it's rolled up to 1.40M complaints. A `building_year` fact table joins complaints, violations and unit counts.
-3. **Analyze** (`sql/02_analysis.sql`): eight named queries, run from the [notebook](notebooks/housing_analysis.ipynb):
-   - rates **per 1,000 units**, so large buildings aren't unfairly flagged
-   - a **forward-looking test**: complaints from 2022–23 vs violations in 2024, so the outcome comes after the predictor
-   - concentration with `PERCENT_RANK()`, and medians and 90th percentiles of resolution time with window functions
-4. **Visualize**: matplotlib charts here, plus Tableau extracts and a [dashboard build guide](tableau/README.md).
-
-Example: the forward-looking risk query.
-
-```sql
-WITH history AS (
-    SELECT building_id, MAX(units) AS units, SUM(complaints) AS complaints_22_23
-    FROM building_year WHERE year IN (2022, 2023) AND units >= 3
-    GROUP BY building_id
-), outcome AS (
-    SELECT building_id, SUM(class_c) AS class_c_2024
-    FROM building_year WHERE year = 2024 GROUP BY building_id
-)
-SELECT CASE WHEN COALESCE(h.complaints_22_23, 0) = 0     THEN '0 none'
-            WHEN 1.0 * h.complaints_22_23 / b.units < 1   THEN '1 low/medium'
-            ELSE                                               '2 high' END AS tier,
-       COUNT(*)                                                       AS buildings,
-       ROUND(100.0 * AVG(COALESCE(o.class_c_2024, 0) > 0), 1)         AS pct_with_class_c_2024
-FROM building b
-LEFT JOIN history h USING (building_id)
-LEFT JOIN outcome o USING (building_id)
-WHERE b.is_active AND b.units >= 3
-GROUP BY tier ORDER BY tier;
-```
-
-(The full five-tier version is `complaints_predict_violations` in [`sql/02_analysis.sql`](sql/02_analysis.sql).)
-
-## Run it
-
-```bash
-pip install -r requirements.txt
-python3 scripts/01_extract.py      # ~10 min, ~750 MB into data/raw/
-python3 scripts/02_load.py         # builds data/housing.db (~1 min)
-jupyter notebook notebooks/housing_analysis.ipynb
-```
 
 ## Limitations
 
-- **Correlation, not causation.** Complaints also *trigger* inspections, so some of the link is mechanical. The forward-looking design (2022–23 → 2024) reduces this but doesn't remove it.
-- Unit counts come from HPD's building registry; building-years with no unit count (1.8%) are excluded from rates.
-- Neighborhood rates use units in buildings that have at least one complaint or violation, which slightly overstates them.
-- "Still open" violation shares reflect the status on the download date.
+- This shows a connection, not proof that complaints cause violations. Complaints also lead to inspections, which find more violations.
+- A small number of buildings with no unit count (about 2%) were left out.
 
-## Data
+## Files
 
-NYC Open Data, HPD: [Complaints and Problems](https://data.cityofnewyork.us/d/ygpa-z7cr) · [Violations](https://data.cityofnewyork.us/d/wvxf-dwi5) · [Buildings](https://data.cityofnewyork.us/d/kj4p-ruqc)
+- [`sql/`](sql/): database setup and analysis queries
+- [`notebooks/housing_analysis.ipynb`](notebooks/housing_analysis.ipynb): analysis and charts
+- [`scripts/`](scripts/): download and load the data
+- [`tableau/`](tableau/): Tableau dashboard files
+
+**How to run:** `pip install -r requirements.txt`, then run `scripts/01_extract.py` and `scripts/02_load.py`, then open the notebook.
+
+**Data:** NYC Open Data, Housing Preservation and Development: [Complaints](https://data.cityofnewyork.us/d/ygpa-z7cr), [Violations](https://data.cityofnewyork.us/d/wvxf-dwi5), [Buildings](https://data.cityofnewyork.us/d/kj4p-ruqc)
 
 ---
-*Tapiwa Mutarimanja · M.S. Data Analytics & Visualization, Yeshiva University*
+*Class project, M.S. Data Analytics & Visualization, Yeshiva University (Spring 2025)*
