@@ -15,10 +15,12 @@ plt.rcParams.update({"font.family": ["Helvetica", "Arial"], "font.size": 11,
                      "xtick.color": DARK, "ytick.color": DARK})
 
 
-def finish(fig, ax, title, source, path, xlabel=None, ylabel=None):
-    """Title top left, axis titles top left, no clutter, save."""
+def finish(fig, ax, title, source, path, xlabel=None, ylabel=None, so_what=None):
+    """Title top left, axis titles top left, optional action line, no clutter, save."""
     fig.suptitle(title, x=0.02, ha="left", fontsize=16, fontweight="bold", color="#222")
     fig.text(0.02, 0.02, source, fontsize=10)
+    if so_what:  # the action we want the reader to take
+        fig.text(0.02, 0.075, "So what: " + so_what, fontsize=12, fontweight="bold", color="#222")
     if xlabel:
         ax.set_xlabel(xlabel, loc="left")
     if ylabel:
@@ -38,7 +40,7 @@ pct = [3.6, 34.8, 42.2, 62.4, 74.6]
 colors = [BLUE, GRAY, GRAY, GRAY, BLUE]
 
 fig, ax = plt.subplots(figsize=(8.5, 5.2))
-fig.subplots_adjust(left=0.08, right=0.98, top=0.82, bottom=0.25)
+fig.subplots_adjust(left=0.08, right=0.98, top=0.82, bottom=0.3)
 ax.bar(range(5), pct, color=colors, width=0.62)
 for i, v in enumerate(pct):
     ax.text(i, v + 1.5, f"{v:.0f}%", ha="center", fontsize=14, fontweight="bold",
@@ -49,7 +51,8 @@ finish(fig, ax, "Buildings with the most complaints were far more likely\nto hav
        "NYC buildings with 3+ apartments. Source: NYC Open Data (HPD).",
        "images/complaints-predict-violations.png",
        xlabel="Tenant complaints per apartment, 2022–2023",
-       ylabel="% with a serious violation in 2024")
+       ylabel="% with a serious violation in 2024",
+       so_what="inspect the ~2,800 highest-complaint buildings before winter starts.")
 
 # 2. Borough rates
 boroughs = ["Manhattan", "Queens", "Staten Island", "Brooklyn", "Bronx"]
